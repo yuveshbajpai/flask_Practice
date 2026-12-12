@@ -187,15 +187,69 @@ pipeline {
         }
     }
 
-    post {
-        success {
-            echo "Deployment successful: ${IMAGE_NAME}:${IMAGE_TAG}"
+    
+        post {
+            success {
+                emailext(
+                    subject: "SUCCESS: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+                    body: """
+        Hello,
+        
+        The Flask Student Registration application was successfully deployed.
+        
+        Build Details:
+        Job: ${env.JOB_NAME}
+        Build Number: ${env.BUILD_NUMBER}
+        Branch: ${env.GIT_BRANCH_NAME}
+        Commit SHA: ${env.IMAGE_TAG}
+        Docker Image: ${env.ACR_LOGIN_SERVER}/${env.IMAGE_NAME}:${env.IMAGE_TAG}
+        Deployment Target: ${env.APP_VM}
+        
+        Application Health Check:
+        http://localhost:${env.APP_PORT}/health
+        
+        Jenkins Build:
+        ${env.BUILD_URL}
+        
+        Regards,
+        Jenkins CI/CD Pipeline
+        """,
+                    to: 'YOUR_GMAIL_ADDRESS',
+                    mimeType: 'text/plain'
+                )
+            }
+        
+            failure {
+                emailext(
+                    subject: "FAILURE: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+                    body: """
+        Hello,
+        
+        The Flask Student Registration CI/CD pipeline has failed.
+        
+        Build Details:
+        Job: ${env.JOB_NAME}
+        Build Number: ${env.BUILD_NUMBER}
+        Branch: ${env.GIT_BRANCH_NAME}
+        Commit SHA: ${env.IMAGE_TAG}
+        Failed Stage: ${env.STAGE_NAME}
+        
+        Please review the Jenkins console output.
+        
+        Jenkins Build:
+        ${env.BUILD_URL}
+        
+        Regards,
+        Jenkins CI/CD Pipeline
+        """,
+                    to: 'YOUR_GMAIL_ADDRESS',
+                    mimeType: 'text/plain'
+                )
+            }
+        
+            always {
+                sh 'docker image prune -f || true'
+            }
         }
-        failure {
-            echo "Pipeline failed. Check the failed stage and console logs."
-        }
-        always {
-            sh 'docker image prune -f || true'
-        }
-    }
+
 }

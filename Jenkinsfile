@@ -214,7 +214,7 @@ pipeline {
         Regards,
         Jenkins CI/CD Pipeline
         """,
-                    to: 'YOUR_GMAIL_ADDRESS',
+                    to: 'yuveshbajpai01@gmail.com',
                     mimeType: 'text/plain'
                 )
             }
@@ -242,7 +242,7 @@ pipeline {
         Regards,
         Jenkins CI/CD Pipeline
         """,
-                    to: 'vanoss1807@mail.com',
+                    to: 'yuveshbajpai01@gmail.com',
                     mimeType: 'text/plain'
                 )
             }

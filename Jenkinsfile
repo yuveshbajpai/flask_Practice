@@ -35,20 +35,49 @@ pipeline {
             }
         }
 
+        
         stage('Install Dependencies and Test') {
             steps {
                 sh '''
-                    export MONGO_URI="mongodb://localhost:27017/student_db"
+                    set -eu
+
+                    # Start an isolated MongoDB container for CI tests
+                    docker rm -f flask-test-mongodb 2>/dev/null || true
+
+                    docker run -d \
+                    --name flask-test-mongodb \
+                    -p 127.0.0.1:27018:27017 \
+                    mongo:7
+
+                    # Always remove the test database container
+                    trap 'docker rm -f flask-test-mongodb >/dev/null 2>&1 || true' EXIT
+
+                    # Wait for MongoDB to become ready
+                    for attempt in $(seq 1 30); do
+                        if docker exec flask-test-mongodb \
+                            mongosh --quiet --eval 'db.adminCommand("ping")' >/dev/null 2>&1; then
+                            break
+                        fi
+                        sleep 2
+                    done
+
+                    docker exec flask-test-mongodb \
+                        mongosh --quiet --eval 'db.adminCommand("ping")'
+
+                    # Configure Flask for the temporary test database
+                    export MONGO_URI="mongodb://127.0.0.1:27018/student_db"
                     export SECRET_KEY="ci-test-secret"
-                    python3 --version
+
                     python3 -m venv .venv
                     . .venv/bin/activate
                     pip install --upgrade pip
                     pip install -r requirements.txt
+
                     pytest -v
                 '''
             }
         }
+
 
         stage('Build Docker Image') {
             steps {

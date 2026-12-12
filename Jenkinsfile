@@ -100,51 +100,65 @@ pipeline {
             }
         }
 
+        
         stage('Deploy to Application VM') {
             steps {
-                sshagent(credentials: [SSH_CREDENTIAL]) {
-                    sh '''
-                        set +x
-                        set -eu
+                withCredentials([
+                    string(
+                        credentialsId: 'flask-secret-key',
+                        variable: 'FLASK_SECRET_KEY'
+                    )
+                ]) {
+                    sshagent(credentials: [SSH_CREDENTIAL]) {
+                        sh '''
+                            set +x
+                            set -eu
 
-                        ACR_TOKEN=$(az acr login \
-                            --name ${ACR_NAME} \
-                            --expose-token \
-                            --query accessToken -o tsv)
+                            # Get a temporary ACR access token
+                            ACR_TOKEN=$(az acr login \
+                                --name ${ACR_NAME} \
+                                --expose-token \
+                                --query accessToken -o tsv)
 
-                        printf '%s' "$ACR_TOKEN" | ssh \
-                            -o BatchMode=yes \
-                            -o StrictHostKeyChecking=yes \
-                            ${APP_VM} \
-                            "sudo docker login ${ACR_LOGIN_SERVER} \
-                            --username 00000000-0000-0000-0000-000000000000 \
-                            --password-stdin"
+                            # Authenticate to ACR on the application VM
+                            printf '%s' "$ACR_TOKEN" | ssh \
+                                -o BatchMode=yes \
+                                -o StrictHostKeyChecking=yes \
+                                ${APP_VM} \
+                                "sudo docker login ${ACR_LOGIN_SERVER} \
+                                --username 00000000-0000-0000-0000-000000000000 \
+                                --password-stdin"
 
-                        unset ACR_TOKEN
+                            unset ACR_TOKEN
 
-                        ssh -o BatchMode=yes \
-                            -o StrictHostKeyChecking=yes \
-                            ${APP_VM} \
-                            "sudo docker pull ${ACR_LOGIN_SERVER}/${IMAGE_NAME}:${IMAGE_TAG} && \
-                             sudo docker stop ${CONTAINER_NAME} 2>/dev/null || true"
+                            # Pull the new image before replacing the running container
+                            ssh ${APP_VM} \
+                                "sudo docker pull ${ACR_LOGIN_SERVER}/${IMAGE_NAME}:${IMAGE_TAG} &&
+                                sudo docker logout ${ACR_LOGIN_SERVER}"
 
-                        ssh -o BatchMode=yes \
-                            -o StrictHostKeyChecking=yes \
-                            ${APP_VM} \
-                            "sudo docker rm -f ${CONTAINER_NAME} 2>/dev/null || true"
+                            # Remove the previous application container
+                            ssh ${APP_VM} \
+                                "sudo docker rm -f ${CONTAINER_NAME} 2>/dev/null || true"
 
-                        ssh -o BatchMode=yes \
-                            -o StrictHostKeyChecking=yes \
-                            ${APP_VM} \
-                            "sudo docker run -d \
-                             --name ${CONTAINER_NAME} \
-                             --restart unless-stopped \
-                             -p ${APP_PORT}:5000 \
-                             ${ACR_LOGIN_SERVER}/${IMAGE_NAME}:${IMAGE_TAG}"
-                    '''
+                            # Start Flask with MongoDB connectivity and secret key
+                            printf '%s' "$FLASK_SECRET_KEY" | ssh \
+                                -o BatchMode=yes \
+                                -o StrictHostKeyChecking=yes \
+                                ${APP_VM} \
+                                'sudo docker run -d \
+                                --name flask-student-app \
+                                --network flask-network \
+                                --restart unless-stopped \
+                                -p 5000:5000 \
+                                -e MONGO_URI=mongodb://flask-mongodb:27017/student_db \
+                                -e SECRET_KEY="$(cat)" \
+                                flaskcicdregistry.azurecr.io/flask-student-app:'"${IMAGE_TAG}"''
+                        '''
+                    }
                 }
             }
         }
+
 
         stage('Verify Health') {
             steps {

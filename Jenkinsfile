@@ -38,6 +38,8 @@ pipeline {
         stage('Install Dependencies and Test') {
             steps {
                 sh '''
+                    export MONGO_URI="mongodb://localhost:27017/student_db"
+                    export SECRET_KEY="ci-test-secret"
                     python3 --version
                     python3 -m venv .venv
                     . .venv/bin/activate
